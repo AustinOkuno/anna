@@ -9,3 +9,6 @@
 - **Unicode toolbar glyphs** (◐ ⌕ ☆) render tiny or missing with some system fonts. Use inline SVG.
 - **CSS columns pagination**: set the flow element's width to exactly N columns + gaps and a fixed height; overflow columns extend to the right, and one "screen" is `width + gap`. Snap height to whole lines so no line is cut.
 - **Reflow heuristics that matter most**: drop margin lines that repeat (digits normalized) on ≥30% of pages; body size = char-weighted most common size; new paragraph on indent, big vertical gap, or short line ending in terminal punctuation; undo hyphenation only before a lowercase letter.
+- **Packaging**: esbuild bundles pdf.js into `dist/`, so it is a devDependency; electron-builder then ships only `dist/` and the icon. Unsigned macOS builds need right-click → Open the first time.
+- **Perf baseline** (600-page synthetic book, CI-class Linux box): first page 1.0 s, text indexed 3.3 s, Book view build 0.7 s. Probe: `BIG_PDF=/path npx playwright test -c tests/visual perf`.
+- **E2E races**: opening the sidebar resizes Page view, which rebuilds its slots; measuring a slot mid-rebuild returns width 0. Wait for a stable, non-zero layout before measuring.

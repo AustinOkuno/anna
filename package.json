@@ -13,17 +13,61 @@
     "test:e2e": "npm run build && playwright test",
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "shots": "npm run build && playwright test -c tests/visual",
-    "fixture": "python3 scripts/make_fixture.py"
+    "fixture": "python3 scripts/make_fixture.py",
+    "dist": "npm run build && electron-builder --publish never"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
-  "dependencies": {
-    "pdfjs-dist": "^6.5.438"
+  "author": "Austin Okuno",
+  "build": {
+    "appId": "dev.anna.reader",
+    "productName": "anna",
+    "files": [
+      "dist/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "role": "Viewer"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.books",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "anna"
+        }
+      }
+    },
+    "icon": "build/icon.png"
   }
 }

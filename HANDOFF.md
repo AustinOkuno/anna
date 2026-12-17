@@ -10,7 +10,7 @@ _Last updated: 2026-12-17 by the orchestrator (session 1)._
 - Conclusions logged: see `docs/CONCLUSIONS.md` (next number is in that file).
 
 ## Next steps (in order)
-1. Packaging: electron-builder config and a release workflow so the owner can install anna on macOS/Windows/Linux.
+1. ~~Packaging~~ done (#9). Push a `v*` tag to publish installers.
 2. Conclusion #10: cleanup pass (dead code, bloat).
 3. Real-book hardening: test reflow on a long public-domain PDF (e.g. a Project Gutenberg PDF), measure open time and extraction time on 500+ pages.
 4. Polish: page-view text selection layer, smooth page transitions, remember window size.
