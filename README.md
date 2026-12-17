@@ -8,9 +8,10 @@ turns the text into a real e-book page when you don't.
 ## Features
 
 - **Book view**: reflows the PDF's text into comfortable pages: joins broken lines, undoes
-  hyphenation, removes running headers and page numbers, keeps chapter headings.
+  hyphenation, removes running headers and page numbers, keeps chapter headings, and reads
+  two-column pages in the right order.
 - **Typography**: serif/sans/mono, size, line spacing, line width, justification.
-- **Page view**: continuous scroll, fit width / fit page / zoom, two-page book spread, automatic margin cropping.
+- **Page view**: continuous scroll, fit width / fit page / zoom (also Ctrl/⌘+wheel), two-page book spread, automatic margin cropping, all remembered per book.
 - **Themes**: light, sepia, dark, black (pages are smart-inverted in dark themes).
 - **Never lose your place**: every book reopens where you left it, in the view you left it.
 - **Library** with covers, progress and a one-click "Continue reading".
