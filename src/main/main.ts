@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type Rectangle } from 'electron';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -22,10 +22,24 @@ function openInWindow(path: string) {
   win.webContents.send('open-file', path);
 }
 
+const boundsPath = () => join(dataDir(), 'window.json');
+
+/** Last window size and position, if it still fits on a connected display. */
+function savedBounds(): Partial<Rectangle> {
+  try {
+    const b = JSON.parse(readFileSync(boundsPath(), 'utf8')) as Rectangle;
+    const area = screen.getDisplayMatching(b).workArea;
+    const visible = b.x < area.x + area.width - 100 && b.x + b.width > area.x + 100 && b.y >= area.y - 20 && b.y < area.y + area.height - 100;
+    return visible ? b : { width: b.width, height: b.height };
+  } catch {
+    return { width: 1280, height: 860 };
+  }
+}
+
 function createWindow() {
   win = new BrowserWindow({
     icon: join(__dirname, '..', 'build', 'icon.png'),
-    width: 1280, height: 860, minWidth: 640, minHeight: 480,
+    ...savedBounds(), minWidth: 640, minHeight: 480,
     title: 'anna', backgroundColor: '#f7f5f0', show: false,
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -35,6 +49,11 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.on('close', () => {
+    if (!win || win.isFullScreen()) return;
+    mkdirSync(dataDir(), { recursive: true });
+    writeFileSync(boundsPath(), JSON.stringify(win.getNormalBounds()));
+  });
   win.on('closed', () => (win = undefined));
   void win.loadFile(join(__dirname, 'index.html'));
 }

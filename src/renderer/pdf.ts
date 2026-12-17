@@ -32,18 +32,24 @@ export async function pageText(doc: Doc, index: number): Promise<PageText> {
   return { pageIndex: index, width: vp.width, height: vp.height, items };
 }
 
+/** Resolve an internal destination (named or explicit) to a 0-based page index. */
+export async function destPage(doc: Doc, dest: unknown): Promise<number> {
+  try {
+    const d = typeof dest === 'string' ? await doc.getDestination(dest) : (dest as unknown[] | null);
+    if (d?.[0] == null) return -1;
+    return typeof d[0] === 'number' ? d[0] : await doc.getPageIndex(d[0] as Parameters<Doc['getPageIndex']>[0]);
+  } catch {
+    return -1;
+  }
+}
+
 /** Flatten the PDF outline into a list with resolved 0-based page indices. */
 export async function outline(doc: Doc): Promise<TocEntry[]> {
   const root = await doc.getOutline().catch(() => null);
   const out: TocEntry[] = [];
   async function walk(nodes: NonNullable<typeof root>, depth: number) {
     for (const n of nodes) {
-      let page = -1;
-      try {
-        const dest = typeof n.dest === 'string' ? await doc.getDestination(n.dest) : n.dest;
-        if (dest?.[0] != null) page = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
-      } catch { /* unresolved destination: keep entry but not clickable */ }
-      out.push({ title: n.title, page, depth });
+      out.push({ title: n.title, page: await destPage(doc, n.dest), depth }); // -1: not clickable
       if (n.items?.length) await walk(n.items, depth + 1);
     }
   }

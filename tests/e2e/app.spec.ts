@@ -26,6 +26,15 @@ test.describe.serial('anna', () => {
     await expect(page.locator('.page-slot')).toHaveCount(9);
   });
 
+  test('F16/F17: PDF links jump, and Back returns', async () => {
+    await page.locator('.page-slot[data-page="0"] .pdf-link').click();
+    await expect(page.locator('#status-right')).toContainText('Page 4 of 9');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(page.locator('#status-right')).toContainText('Page 1 of 9');
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect(page.locator('#status-right')).toContainText('Page 4 of 9');
+  });
+
   test('F10: table of contents jumps to a chapter', async () => {
     await page.keyboard.press('t');
     await expect(page.locator('.toc-item')).toHaveCount(3);
@@ -137,6 +146,8 @@ test.describe.serial('anna', () => {
     await app.close();
     ({ app, page } = await launch());
     await expect(page.locator('.card .name')).toHaveText("The Keeper's Notebook");
+    const size = await page.evaluate(() => [window.outerWidth, window.outerHeight]);
+    expect(size[0]).toBeGreaterThan(600); // F18: window bounds restored (saved on close)
     await expect(page.locator('body')).toHaveClass(/theme-sepia/);
     await page.locator('.card').click();
     await expect(page.locator('.book-flow mark')).toHaveText('Inside the tower');

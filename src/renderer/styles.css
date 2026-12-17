@@ -72,6 +72,8 @@ body.dragging .dropzone, body.dragging main { outline: 3px dashed var(--accent);
 .page-row { display: flex; justify-content: center; gap: 16px; margin-bottom: 16px; }
 .page-slot { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18); filter: var(--page-filter); }
 .page-slot canvas { position: absolute; }
+.pdf-link { position: absolute; z-index: 1; border-radius: 2px; }
+.pdf-link:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 
 /* Book view */
 #book-view { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--paper); }

@@ -2,7 +2,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { contentBox, unionBox, type Box } from '../core/crop';
 import type { Fit } from '../core/settings';
-import { renderCanvas, type Doc } from './pdf';
+import { destPage, renderCanvas, type Doc } from './pdf';
 
 export interface PageViewOptions { fit: Fit; zoom: number; spread: boolean; crop: boolean }
 
@@ -20,8 +20,13 @@ export class PageView {
   private opts: PageViewOptions = { fit: 'width', zoom: 1, spread: false, crop: false };
   private cache = new Map<number, Promise<PDFPageProxy>>();
 
-  constructor(private root: HTMLElement, private doc: Doc, private onPage: (page: number) => void) {
+  constructor(private root: HTMLElement, private doc: Doc, private onPage: (page: number) => void, private onLink: (page: number) => void, onPinch: (dir: 1 | -1) => void) {
     root.addEventListener('scroll', () => this.updateCurrent(), { passive: true });
+    root.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return; // Ctrl/⌘ + wheel or trackpad pinch zooms
+      e.preventDefault();
+      onPinch(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     new ResizeObserver(() => this.layout()).observe(root);
   }
 
@@ -141,9 +146,37 @@ export class PageView {
     if (this.scale !== scale) return; // layout changed while rendering
     canvas.style.left = `${-this.cropFrac.x * this.base.w * scale}px`;
     canvas.style.top = `${-this.cropFrac.y * this.base.h * scale}px`;
-    this.slots[i].replaceChildren(canvas);
+    this.slots[i].replaceChildren(canvas, ...(await this.links(i, scale)));
     this.slots[i].classList.add('rendered');
     this.evict(i);
+  }
+
+  /** Clickable overlays for the page's link annotations (internal jumps and web links). */
+  private async links(i: number, scale: number): Promise<HTMLElement[]> {
+    const page = await this.getPage(i);
+    const vp = page.getViewport({ scale });
+    const annots = await page.getAnnotations({ intent: 'display' }).catch(() => []);
+    const dx = this.cropFrac.x * this.base.w * scale, dy = this.cropFrac.y * this.base.h * scale;
+    return annots.filter((a) => a.subtype === 'Link' && (a.dest || a.url)).map((a) => {
+      const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]);
+      const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+      const link = document.createElement('a');
+      link.className = 'pdf-link';
+      Object.assign(link.style, { left: `${Math.min(x1, x2) - dx}px`, top: `${Math.min(y1, y2) - dy}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` });
+      if (a.url) {
+        link.href = a.url;
+        link.target = '_blank';
+        link.title = a.url;
+      } else {
+        link.href = '#';
+        link.onclick = async (e) => {
+          e.preventDefault();
+          const p = await destPage(this.doc, a.dest);
+          if (p >= 0) this.onLink(p);
+        };
+      }
+      return link;
+    });
   }
 
   /** Drop canvases far from the reading position to keep memory flat on long books. */
