@@ -22,7 +22,16 @@ turns the text into a real e-book page when you don't.
 
 Private by design: no accounts, no network, one local data file.
 
-## Install and run
+## Install
+
+Download the installer for your system from the
+[Releases page](https://github.com/AustinOkuno/anna/releases) (`.dmg` for macOS, `.exe` for
+Windows, `.AppImage` for Linux). The builds are unsigned: on macOS, right-click anna → Open the
+first time; on Windows, choose "More info → Run anyway".
+
+anna registers as a PDF viewer, so you can also use "Open with → anna".
+
+## Run from source
 
 Requires Node.js 22+.
 
@@ -55,7 +64,10 @@ npm start                 # or: npm start -- /path/to/book.pdf
 ```bash
 npm run check   # typecheck + unit tests + end-to-end tests
 npm run shots   # screenshots of the main screens to /tmp/anna-shots
+npm run dist    # build an installer for this OS into release/
 ```
+
+Publishing: push a tag such as `v0.2.0` and the Release workflow builds macOS, Windows and Linux installers.
 
 Code map: `src/core/` pure logic (reflow, search, progress, library, settings, keys, crop,
 annotations) with unit tests; `src/renderer/` the UI; `src/main/` the Electron shell.

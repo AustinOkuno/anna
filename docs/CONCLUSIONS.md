@@ -12,3 +12,4 @@ Numbered decisions. Every 10th is a cleanup pass.
 | 6 | BookView takes `startBlock`; never report position during construction | e2e F7 failed: view reset reading page to 0 |
 | 7 | In spreads the current page is the left page | Matches printed books; tests re-anchor |
 | 8 | Replace unicode toolbar glyphs with inline SVG icons | Screenshot showed ◐ and ⌕ rendering as dots |
+| 9 | Package with electron-builder (dmg/zip, nsis, AppImage) via a Release workflow; own app icon; pdf.js moved to devDependencies since esbuild bundles it; coalesce Book view relayouts per frame | Owner needs an installable app. Perf probe on a 600-page book: first page 1.0 s, full text indexed 3.3 s, Book view 0.7 s, font change relayout ~0.9 s |

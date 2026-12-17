@@ -27,6 +27,7 @@ export class BookView {
   private wheelAcc = 0;
   private wheelLock = 0;
   private pending: NewHighlight[] = [];
+  private raf = 0;
   private anchor = 0; // block the reader is on; survives relayouts and hidden states
 
   constructor(private root: HTMLElement, private blocks: Block[], private highlights: Highlight[], private opts: BookViewOptions, private cb: BookViewCallbacks, startBlock = 0) {
@@ -67,7 +68,12 @@ export class BookView {
     return Math.max(0, this.els.length - 1);
   }
 
-  setOptions(o: BookViewOptions) { this.opts = o; this.applyOptions(); }
+  /** Coalesce rapid changes (slider drags) into one relayout per frame. */
+  setOptions(o: BookViewOptions) {
+    this.opts = o;
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(() => this.applyOptions());
+  }
 
   setHighlights(list: Highlight[]) {
     const touched = new Set([...this.highlights, ...list].map((h) => h.block));

@@ -24,6 +24,7 @@ function openInWindow(path: string) {
 
 function createWindow() {
   win = new BrowserWindow({
+    icon: join(__dirname, '..', 'build', 'icon.png'),
     width: 1280, height: 860, minWidth: 640, minHeight: 480,
     title: 'anna', backgroundColor: '#f7f5f0', show: false,
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
