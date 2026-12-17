@@ -72,6 +72,10 @@ def main():
                     c.drawString(LEFT + (18 if i == 0 else 0), y, line)
                     y -= LINE
                 y -= LINE * 0.6
+            if page == 1:  # an internal link, like a printed book's contents page
+                c.setFont("Times-Roman", 11)
+                c.drawString(LEFT, 120, "Skip ahead to the storm.")
+                c.linkRect("", "ch1", (LEFT, 115, LEFT + 130, 132), relative=0)
             c.setFont("Times-Roman", 9)
             c.drawCentredString(W / 2, 60, str(page))
             c.showPage()

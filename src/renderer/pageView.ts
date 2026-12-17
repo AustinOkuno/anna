@@ -2,7 +2,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { contentBox, unionBox, type Box } from '../core/crop';
 import type { Fit } from '../core/settings';
-import { renderPage, type Doc } from './pdf';
+import { destPage, renderCanvas, type Doc } from './pdf';
 
 export interface PageViewOptions { fit: Fit; zoom: number; spread: boolean; crop: boolean }
 
@@ -20,8 +20,13 @@ export class PageView {
   private opts: PageViewOptions = { fit: 'width', zoom: 1, spread: false, crop: false };
   private cache = new Map<number, Promise<PDFPageProxy>>();
 
-  constructor(private root: HTMLElement, private doc: Doc, private onPage: (page: number) => void) {
+  constructor(private root: HTMLElement, private doc: Doc, private onPage: (page: number) => void, private onLink: (page: number) => void, onPinch: (dir: 1 | -1) => void) {
     root.addEventListener('scroll', () => this.updateCurrent(), { passive: true });
+    root.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return; // Ctrl/⌘ + wheel or trackpad pinch zooms
+      e.preventDefault();
+      onPinch(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     new ResizeObserver(() => this.layout()).observe(root);
   }
 
@@ -82,11 +87,7 @@ export class PageView {
     const sample = [...new Set([0.25, 0.4, 0.5, 0.6, 0.75].map((f) => Math.min(n - 1, Math.floor(n * f))))];
     const boxes: Box[] = [];
     for (const i of sample) {
-      const page = await this.getPage(i);
-      const vp = page.getViewport({ scale: 0.5 });
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-      await page.render({ canvas: c, viewport: vp }).promise;
+      const c = await renderCanvas(await this.getPage(i), 0.5);
       const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       const b = contentBox(data, c.width, c.height);
       boxes.push({ x: b.x / c.width, y: b.y / c.height, w: b.w / c.width, h: b.h / c.height });
@@ -141,15 +142,41 @@ export class PageView {
     if (this.rendered.get(i) === this.scale) return;
     const scale = this.scale;
     this.rendered.set(i, scale);
-    const page = await this.getPage(i);
-    const canvas = document.createElement('canvas');
-    await renderPage(page, canvas, scale);
+    const canvas = await renderCanvas(await this.getPage(i), scale, window.devicePixelRatio || 1);
     if (this.scale !== scale) return; // layout changed while rendering
     canvas.style.left = `${-this.cropFrac.x * this.base.w * scale}px`;
     canvas.style.top = `${-this.cropFrac.y * this.base.h * scale}px`;
-    this.slots[i].replaceChildren(canvas);
+    this.slots[i].replaceChildren(canvas, ...(await this.links(i, scale)));
     this.slots[i].classList.add('rendered');
     this.evict(i);
+  }
+
+  /** Clickable overlays for the page's link annotations (internal jumps and web links). */
+  private async links(i: number, scale: number): Promise<HTMLElement[]> {
+    const page = await this.getPage(i);
+    const vp = page.getViewport({ scale });
+    const annots = await page.getAnnotations({ intent: 'display' }).catch(() => []);
+    const dx = this.cropFrac.x * this.base.w * scale, dy = this.cropFrac.y * this.base.h * scale;
+    return annots.filter((a) => a.subtype === 'Link' && (a.dest || a.url)).map((a) => {
+      const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]);
+      const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+      const link = document.createElement('a');
+      link.className = 'pdf-link';
+      Object.assign(link.style, { left: `${Math.min(x1, x2) - dx}px`, top: `${Math.min(y1, y2) - dy}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` });
+      if (a.url) {
+        link.href = a.url;
+        link.target = '_blank';
+        link.title = a.url;
+      } else {
+        link.href = '#';
+        link.onclick = async (e) => {
+          e.preventDefault();
+          const p = await destPage(this.doc, a.dest);
+          if (p >= 0) this.onLink(p);
+        };
+      }
+      return link;
+    });
   }
 
   /** Drop canvases far from the reading position to keep memory flat on long books. */

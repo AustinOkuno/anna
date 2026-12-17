@@ -1,7 +1,7 @@
 /** Keyboard map. One place to read and change every shortcut. */
 export type Action =
   | 'next' | 'prev' | 'nextScreen' | 'prevScreen' | 'first' | 'last'
-  | 'toggleView' | 'toggleSidebar' | 'search' | 'goto' | 'bookmark'
+  | 'back' | 'forward' | 'toggleView' | 'toggleSidebar' | 'search' | 'goto' | 'bookmark'
   | 'zoomIn' | 'zoomOut' | 'fitWidth' | 'fitPage' | 'spread' | 'crop'
   | 'cycleTheme' | 'ruler' | 'rulerDown' | 'rulerUp' | 'library' | 'open' | 'help' | 'escape' | 'fullscreen';
 
@@ -12,6 +12,8 @@ export const KEYMAP: { keys: string[]; action: Action; label: string }[] = [
   { keys: ['Shift+ ', 'PageUp'], action: 'prevScreen', label: 'Previous screen' },
   { keys: ['Home', 'g'], action: 'first', label: 'First page' },
   { keys: ['End', 'Shift+G'], action: 'last', label: 'Last page' },
+  { keys: ['Alt+ArrowLeft', 'Backspace'], action: 'back', label: 'Back (after a jump)' },
+  { keys: ['Alt+ArrowRight', 'Shift+Backspace'], action: 'forward', label: 'Forward' },
   { keys: ['b'], action: 'toggleView', label: 'Switch Page / Book view' },
   { keys: ['t'], action: 'toggleSidebar', label: 'Contents & notes sidebar' },
   { keys: ['Mod+f', '/'], action: 'search', label: 'Search' },

@@ -12,3 +12,5 @@
 - **Packaging**: esbuild bundles pdf.js into `dist/`, so it is a devDependency; electron-builder then ships only `dist/` and the icon. Unsigned macOS builds need right-click → Open the first time.
 - **Perf baseline** (600-page synthetic book, CI-class Linux box): first page 1.0 s, text indexed 3.3 s, Book view build 0.7 s. Probe: `BIG_PDF=/path npx playwright test -c tests/visual perf`.
 - **E2E races**: opening the sidebar resizes Page view, which rebuilds its slots; measuring a slot mid-rebuild returns width 0. Wait for a stable, non-zero layout before measuring.
+- **Real PDFs split lines into fragments** at arbitrary points (font changes, kerning). A gutter test must treat two fragments that meet across the gutter with only a word gap as one spanning line.
+- **CI is slower than the dev box**: Playwright assertions use a 15 s timeout.

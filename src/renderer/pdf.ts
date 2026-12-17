@@ -32,18 +32,24 @@ export async function pageText(doc: Doc, index: number): Promise<PageText> {
   return { pageIndex: index, width: vp.width, height: vp.height, items };
 }
 
+/** Resolve an internal destination (named or explicit) to a 0-based page index. */
+export async function destPage(doc: Doc, dest: unknown): Promise<number> {
+  try {
+    const d = typeof dest === 'string' ? await doc.getDestination(dest) : (dest as unknown[] | null);
+    if (d?.[0] == null) return -1;
+    return typeof d[0] === 'number' ? d[0] : await doc.getPageIndex(d[0] as Parameters<Doc['getPageIndex']>[0]);
+  } catch {
+    return -1;
+  }
+}
+
 /** Flatten the PDF outline into a list with resolved 0-based page indices. */
 export async function outline(doc: Doc): Promise<TocEntry[]> {
   const root = await doc.getOutline().catch(() => null);
   const out: TocEntry[] = [];
   async function walk(nodes: NonNullable<typeof root>, depth: number) {
     for (const n of nodes) {
-      let page = -1;
-      try {
-        const dest = typeof n.dest === 'string' ? await doc.getDestination(n.dest) : n.dest;
-        if (dest?.[0] != null) page = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
-      } catch { /* unresolved destination: keep entry but not clickable */ }
-      out.push({ title: n.title, page, depth });
+      out.push({ title: n.title, page: await destPage(doc, n.dest), depth }); // -1: not clickable
       if (n.items?.length) await walk(n.items, depth + 1);
     }
   }
@@ -55,25 +61,21 @@ export async function pageLabels(doc: Doc): Promise<string[] | null> {
   return doc.getPageLabels().catch(() => null);
 }
 
-/** Render a page into a canvas at a CSS scale, honoring device pixel ratio. */
-export async function renderPage(page: PDFPageProxy, canvas: HTMLCanvasElement, scale: number): Promise<void> {
-  const dpr = window.devicePixelRatio || 1;
-  const vp = page.getViewport({ scale: scale * dpr });
+/** Render a page to a new canvas. `pixelRatio` > 1 renders sharper for HiDPI screens at the same CSS size. */
+export async function renderCanvas(page: PDFPageProxy, scale: number, pixelRatio = 1): Promise<HTMLCanvasElement> {
+  const vp = page.getViewport({ scale: scale * pixelRatio });
+  const canvas = document.createElement('canvas');
   canvas.width = Math.floor(vp.width);
   canvas.height = Math.floor(vp.height);
-  canvas.style.width = `${Math.floor(vp.width / dpr)}px`;
-  canvas.style.height = `${Math.floor(vp.height / dpr)}px`;
+  canvas.style.width = `${Math.floor(vp.width / pixelRatio)}px`;
+  canvas.style.height = `${Math.floor(vp.height / pixelRatio)}px`;
   await page.render({ canvas, viewport: vp }).promise;
+  return canvas;
 }
 
 /** Small JPEG of page 1 for the library shelf. */
 export async function coverDataUrl(doc: Doc, width = 180): Promise<string> {
   const page = await doc.getPage(1);
-  const scale = width / page.getViewport({ scale: 1 }).width;
-  const vp = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.floor(vp.width);
-  canvas.height = Math.floor(vp.height);
-  await page.render({ canvas, viewport: vp }).promise;
+  const canvas = await renderCanvas(page, width / page.getViewport({ scale: 1 }).width);
   return canvas.toDataURL('image/jpeg', 0.72);
 }

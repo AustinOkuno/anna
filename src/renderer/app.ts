@@ -24,7 +24,6 @@ interface Session {
   labels: string[] | null;
   pageView: PageView;
   bookView?: BookView;
-  texts: PageText[];
   words: number[];        // words per page, filled during extraction
   pageStrings: string[];  // plain text per page, for search
   blocks?: Block[];
@@ -224,8 +223,10 @@ async function openPath(path: string) {
   $('library-view').hidden = true;
   $('title').textContent = book.title;
   document.title = `${book.title} — anna`;
-  const pageView = new PageView($('page-view'), doc, (p) => { if (settings.view === 'page') onReadingPage(p); });
-  s = { doc, book, toc, labels, pageView, texts: [], words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
+  const pageView = new PageView($('page-view'), doc, (p) => { if (settings.view === 'page') onReadingPage(p); }, jumpToPage, zoom);
+  backStack = [];
+  forwardStack = [];
+  s = { doc, book, toc, labels, pageView, words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
   settings = { ...settings, view: book.view };
   renderToc();
   renderNotes();
@@ -251,10 +252,11 @@ function closeBook() {
 
 /** Extract text from every page in the background: feeds Book view, search and time-left. */
 async function extractAll(sess: Session) {
+  const texts: PageText[] = []; // positioned text is only needed until reflow is done
   for (let i = 0; i < sess.doc.numPages; i++) {
     if (s !== sess) return;
-    try { sess.texts[i] = await pageText(sess.doc, i); } catch { sess.texts[i] = { pageIndex: i, width: 1, height: 1, items: [] }; }
-    const str = sess.texts[i].items.map((t) => t.str).join(' ');
+    try { texts[i] = await pageText(sess.doc, i); } catch { texts[i] = { pageIndex: i, width: 1, height: 1, items: [] }; }
+    const str = texts[i].items.map((t) => t.str).join(' ');
     sess.pageStrings[i] = str;
     sess.words[i] = countWords(str);
     sess.extracted = i + 1;
@@ -263,7 +265,7 @@ async function extractAll(sess: Session) {
       await new Promise((r) => setTimeout(r)); // stay responsive on long books
     }
   }
-  sess.blocks = reflow(sess.texts);
+  sess.blocks = reflow(texts);
   if (s === sess && settings.view === 'book' && !sess.bookView) showBookView(sess.book.block);
   if (s === sess) {
     const q = $<HTMLInputElement>('search-input').value;
@@ -315,6 +317,35 @@ function setView(view: 'page' | 'book') {
   else s.pageView.goTo(page);
 }
 
+// ---------- jump history (back / forward, like a browser) ----------
+
+interface Spot { page: number; block: number }
+let backStack: Spot[] = [];
+let forwardStack: Spot[] = [];
+
+const here = (): Spot => ({ page: s?.page ?? 0, block: s?.book.block ?? 0 });
+
+function goToSpot(spot: Spot) {
+  if (settings.view === 'book' && s?.bookView && s.blocks?.[spot.block]?.page === spot.page) s.bookView.goToBlock(spot.block);
+  else goToPage(spot.page);
+}
+
+/** Remember where we are, then run a jump. */
+function jump(go: () => void) {
+  backStack = [...backStack.slice(-49), here()];
+  forwardStack = [];
+  go();
+}
+
+function travel(from: Spot[], to: Spot[]) {
+  const spot = from.pop();
+  if (!spot) return toast('Nothing to go back to');
+  to.push(here());
+  goToSpot(spot);
+}
+
+const jumpToPage = (page: number) => jump(() => goToPage(page));
+
 function goToPage(page: number) {
   if (!s) return;
   if (settings.view === 'book' && s.bookView) s.bookView.goToBlock(s.bookView.blockForPage(page));
@@ -329,7 +360,10 @@ async function applyPageOptions() {
 
 function zoom(dir: 1 | -1) {
   if (!s) return;
-  if (settings.view === 'book') return setSettings({ fontSize: settings.fontSize + dir * 2 }), s.bookView?.setOptions(settings);
+  if (settings.view === 'book') {
+    setSettings({ fontSize: settings.fontSize + dir * 2 });
+    return s.bookView?.setOptions(settings);
+  }
   const z = Math.round(s.pageView.scaleValue * (dir > 0 ? 1.15 : 1 / 1.15) * 100) / 100;
   setSettings({ fit: 'custom', zoom: z });
   void applyPageOptions();
@@ -361,7 +395,7 @@ function renderToc() {
     b.style.paddingLeft = `${8 + t.depth * 14}px`;
     b.dataset.title = t.title;
     b.dataset.page = String(t.page);
-    b.onclick = () => goToPage(t.page);
+    b.onclick = () => jumpToPage(t.page);
     return b;
   }));
 }
@@ -374,17 +408,17 @@ function renderNotes() {
   const items: HTMLElement[] = [];
   for (const b of book.bookmarks) {
     const it = el('div', { className: 'note-item' }, el('div', { textContent: `★ ${b.label}` }), el('div', { className: 'meta', textContent: `Page ${label(b.page)}` }));
-    it.onclick = () => goToPage(b.page);
+    it.onclick = () => jumpToPage(b.page);
     items.push(it);
   }
   for (const h of [...book.highlights].sort((a, b) => a.block - b.block || a.start - b.start)) {
     const it = el('div', { className: 'note-item' }, el('blockquote', { textContent: h.text }));
     if (h.note) it.append(el('div', { textContent: h.note }));
     it.append(el('div', { className: 'meta', textContent: `Page ${label(h.page)}` }));
-    it.onclick = () => {
+    it.onclick = () => jump(() => {
       if (settings.view !== 'book') setView('book');
       s?.bookView?.goToBlock(h.block);
-    };
+    });
     items.push(it);
   }
   root.replaceChildren(
@@ -423,7 +457,7 @@ function runSearch(q: string) {
     const li = el('li');
     const i = fold(h.snippet).indexOf(fq);
     li.append(el('span', { className: 'muted', textContent: `p. ${label(h.page)}  ` }), h.snippet.slice(0, i), el('b', { textContent: h.snippet.slice(i, i + fq.length) }), h.snippet.slice(i + fq.length));
-    li.onclick = () => openHit(h.page, fq);
+    li.onclick = () => jump(() => openHit(h.page, fq));
     return li;
   }));
 }
@@ -511,6 +545,8 @@ function act(a: Action) {
     case 'last': return book ? book.last() : pv.goTo(s.doc.numPages - 1);
     case 'rulerDown': return book?.nudgeRuler(1);
     case 'rulerUp': return book?.nudgeRuler(-1);
+    case 'back': return travel(backStack, forwardStack);
+    case 'forward': return travel(forwardStack, backStack);
     case 'toggleView': return setView(settings.view === 'page' ? 'book' : 'page');
     case 'toggleSidebar': return toggleSidebar('toc');
     case 'search': return toggleSidebar('search');
@@ -550,7 +586,7 @@ function goToLabel(text: string) {
   const t = text.trim();
   const byLabel = s.labels?.findIndex((l) => l.toLowerCase() === t.toLowerCase()) ?? -1;
   const p = byLabel >= 0 ? byLabel : Number.parseInt(t, 10) - 1;
-  if (Number.isFinite(p)) goToPage(Math.max(0, Math.min(s.doc.numPages - 1, p)));
+  if (Number.isFinite(p)) jumpToPage(Math.max(0, Math.min(s.doc.numPages - 1, p)));
 }
 
 // ---------- wiring ----------
@@ -606,7 +642,7 @@ function wire() {
   $('progress').addEventListener('click', (e) => {
     if (!s) return;
     const r = $('progress').getBoundingClientRect();
-    goToPage(Math.round(((e.clientX - r.left) / r.width) * (s.doc.numPages - 1)));
+    jumpToPage(Math.round(((e.clientX - r.left) / r.width) * (s.doc.numPages - 1)));
   });
   document.addEventListener('mousedown', (e) => {
     const t = e.target as HTMLElement;

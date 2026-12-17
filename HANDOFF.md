@@ -11,7 +11,7 @@ _Last updated: 2026-12-17 by the orchestrator (session 1)._
 
 ## Next steps (in order)
 1. ~~Packaging~~ done (#9). Push a `v*` tag to publish installers.
-2. Conclusion #10: cleanup pass (dead code, bloat).
+2. ~~Conclusion #10 cleanup~~ done. Next cleanup at #20.
 3. Real-book hardening: test reflow on a long public-domain PDF (e.g. a Project Gutenberg PDF), measure open time and extraction time on 500+ pages.
 4. Polish: page-view text selection layer, smooth page transitions, remember window size.
 

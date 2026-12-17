@@ -21,6 +21,15 @@ Each feature has a verifiable success criterion. ✅ = shipped and tested.
 | ✅ F14 | Keyboard shortcuts + help overlay | Key presses navigate; `?` opens help |
 | ✅ F15 | Reading ruler (Sioyek-style line focus) in Book view | Ruler toggles and follows the line |
 
+## Added after v0.1
+| # | Feature | Success criterion |
+|---|---|---|
+| ✅ F16 | Clickable links inside pages (contents pages, cross references, web links) | Clicking the fixture's link on page 1 opens page 4 |
+| ✅ F17 | Back / forward after any jump (TOC, search, links, go to page) | Alt+← returns to page 1, Alt+→ goes to page 4 again |
+| ✅ F18 | Remember window size and position | Window reopens with saved bounds |
+| ✅ F19 | Ctrl/⌘ + wheel or trackpad pinch zooms Page view | Manual check |
+| ✅ F20 | Book view reads two-column pages in order and ignores mirrored margins | Unit tests in `reflow.test.ts` |
+
 ## Later / maybe
 Text-to-speech, EPUB support, OCR for scans, sync. Out of scope for a
 personal offline reader v1.
