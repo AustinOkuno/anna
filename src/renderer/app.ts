@@ -11,6 +11,7 @@ import { fold, search } from '../core/search';
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings, type Theme } from '../core/settings';
 import { BookView } from './bookView';
 import { PageView } from './pageView';
+import { ReadAloud } from './readAloud';
 import { coverDataUrl, docTitle, loadPdf, outline, pageLabels, pageText, type Doc, type TocEntry } from './pdf';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -27,6 +28,7 @@ interface Session {
   words: number[];        // words per page, filled during extraction
   pageStrings: string[];  // plain text per page, for search
   blocks?: Block[];
+  aloud?: ReadAloud;
   extracted: number;      // pages extracted so far
   page: number;           // reading page (source PDF page) in either view
   enteredPage: number;    // time we arrived on `page`, for reading-speed tracking
@@ -101,6 +103,7 @@ function applyChrome() {
   $('btn-spread').setAttribute('aria-pressed', String(settings.spread));
   $('btn-crop').setAttribute('aria-pressed', String(settings.crop));
   $('btn-ruler').setAttribute('aria-pressed', String(settings.ruler));
+  $('btn-aloud').setAttribute('aria-pressed', String(!!s?.aloud?.active));
   $('btn-fit-width').setAttribute('aria-pressed', String(settings.fit === 'width'));
   $('btn-fit-page').setAttribute('aria-pressed', String(settings.fit === 'page'));
   $('btn-theme').title = `Theme: ${settings.theme} (N)`;
@@ -173,6 +176,11 @@ function renderLibrary() {
     el('div', { className: 'dropzone' }, open, el('div', { textContent: 'or drop a PDF anywhere in this window' })),
   );
   if (!books.length) return;
+  const last = books[0];
+  const cont = el('button', { className: 'continue', onclick: () => void openPath(last.path) },
+    el('span', { className: 'muted', textContent: 'Continue reading' }), el('strong', { textContent: last.title }),
+    el('span', { className: 'muted', textContent: `${percent(last.page, last.pageCount)}%` }));
+  root.insertBefore(cont, root.querySelector('.dropzone'));
   const shelf = el('div', { className: 'shelf' });
   for (const b of books) {
     const pct = percent(b.page, b.pageCount);
@@ -243,6 +251,7 @@ async function openPath(path: string) {
 
 function closeBook() {
   if (!s) return;
+  s.aloud?.stop();
   s.pageView.destroy();
   void s.doc.loadingTask.destroy();
   $('book-view').replaceChildren();
@@ -307,6 +316,7 @@ function showBookView(block?: number) {
 
 function setView(view: 'page' | 'book') {
   if (!s || settings.view === view) return;
+  s.aloud?.stop();
   const page = s.page;
   const keepBlock = s.blocks?.[s.book.block]?.page === page ? s.book.block : undefined;
   setSettings({ view });
@@ -524,6 +534,28 @@ function closePopovers() {
   noteId = undefined;
 }
 
+// ---------- read aloud ----------
+
+function toggleReadAloud() {
+  if (!s) return;
+  if (s.aloud?.active) return s.aloud.stop();
+  if (!ReadAloud.supported) return toast('Read aloud needs system voices, which aren’t available here');
+  if (settings.view !== 'book') setView('book');
+  if (!s.blocks || !s.bookView) return toast('Book view is still preparing');
+  const sess = s;
+  const mark = (i?: number) => {
+    document.querySelector('#book-view .speaking')?.classList.remove('speaking');
+    if (i !== undefined) document.querySelector(`#book-view [data-b="${i}"]`)?.classList.add('speaking');
+  };
+  sess.aloud ??= new ReadAloud(sess.blocks!, (i) => { mark(i); sess.bookView?.goToBlock(i); }, (error) => {
+    mark();
+    applyChrome();
+    if (error) toast(`Read aloud stopped: no usable system voice (${error})`);
+  });
+  sess.aloud.start(sess.book.block);
+  applyChrome();
+}
+
 // ---------- shortcuts ----------
 
 function act(a: Action) {
@@ -531,7 +563,7 @@ function act(a: Action) {
   if (a === 'open') return void pickFile();
   if (a === 'library') return showLibrary();
   if (a === 'cycleTheme') return setSettings({ theme: THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length] });
-  if (a === 'escape') { closePopovers(); CSS.highlights?.clear(); return; }
+  if (a === 'escape') { closePopovers(); CSS.highlights?.clear(); s?.aloud?.stop(); return; }
   if (a === 'fullscreen') return void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   if (!s || !$('library-view').hidden) return;
   const book = settings.view === 'book' ? s.bookView : undefined;
@@ -545,6 +577,7 @@ function act(a: Action) {
     case 'last': return book ? book.last() : pv.goTo(s.doc.numPages - 1);
     case 'rulerDown': return book?.nudgeRuler(1);
     case 'rulerUp': return book?.nudgeRuler(-1);
+    case 'readAloud': return toggleReadAloud();
     case 'back': return travel(backStack, forwardStack);
     case 'forward': return travel(forwardStack, backStack);
     case 'toggleView': return setView(settings.view === 'page' ? 'book' : 'page');
@@ -604,6 +637,7 @@ function wire() {
   click('btn-spread', () => act('spread'));
   click('btn-crop', () => act('crop'));
   click('btn-ruler', () => act('ruler'));
+  click('btn-aloud', () => act('readAloud'));
   click('btn-theme', () => act('cycleTheme'));
   click('btn-search', () => act('search'));
   click('btn-bookmark', () => act('bookmark'));

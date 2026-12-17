@@ -100,6 +100,15 @@ test.describe.serial('anna', () => {
     await expect(ruler).toBeHidden();
   });
 
+  test('F21: read aloud toggles from Book view', async () => {
+    const btn = page.locator('#btn-aloud');
+    await page.keyboard.press('a');
+    // Starts on the current paragraph. CI machines have no voices, so it may stop at once with a notice.
+    await expect(page.locator('.book-flow .speaking').or(page.locator('#toast', { hasText: 'Read aloud' }))).toBeVisible();
+    if ((await btn.getAttribute('aria-pressed')) === 'true') await page.keyboard.press('a');
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('F12: search finds a word and jumps to it', async () => {
     await page.keyboard.press('Control+f');
     await page.locator('#search-input').fill('extraordinary');
@@ -149,7 +158,8 @@ test.describe.serial('anna', () => {
     const size = await page.evaluate(() => [window.outerWidth, window.outerHeight]);
     expect(size[0]).toBeGreaterThan(600); // F18: window bounds restored (saved on close)
     await expect(page.locator('body')).toHaveClass(/theme-sepia/);
-    await page.locator('.card').click();
+    await expect(page.locator('.continue')).toContainText("The Keeper's Notebook");
+    await page.locator('.continue').click();
     await expect(page.locator('.book-flow mark')).toHaveText('Inside the tower');
     await expect(page.locator('#status-left')).toHaveText('Chapter Two: The Storm');
     await app.close();

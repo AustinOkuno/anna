@@ -29,6 +29,8 @@ Each feature has a verifiable success criterion. ✅ = shipped and tested.
 | ✅ F18 | Remember window size and position | Window reopens with saved bounds |
 | ✅ F19 | Ctrl/⌘ + wheel or trackpad pinch zooms Page view | Manual check |
 | ✅ F20 | Book view reads two-column pages in order and ignores mirrored margins | Unit tests in `reflow.test.ts` |
+| ✅ F21 | Read aloud from the current paragraph with system voices, following along on screen | `a` toggles; the spoken paragraph is marked |
+| ✅ F22 | "Continue reading" button for the last book in the library | Restart shows it; clicking resumes |
 
 ## Later / maybe
 Text-to-speech, EPUB support, OCR for scans, sync. Out of scope for a
