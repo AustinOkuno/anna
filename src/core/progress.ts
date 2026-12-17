@@ -1,6 +1,4 @@
 /** Reading progress and time-left estimates. */
-export const DEFAULT_WPM = 250;
-
 export function percent(page: number, pageCount: number): number {
   if (pageCount <= 1) return pageCount === 1 ? 100 : 0;
   return Math.round((Math.min(Math.max(page, 0), pageCount - 1) / (pageCount - 1)) * 100);
@@ -12,7 +10,7 @@ export function countWords(text: string): number {
 }
 
 /** Minutes to read `words` at `wpm`, rounded up. */
-export function minutesLeft(words: number, wpm = DEFAULT_WPM): number {
+export function minutesLeft(words: number, wpm: number): number {
   return words <= 0 ? 0 : Math.ceil(words / Math.max(wpm, 1));
 }
 

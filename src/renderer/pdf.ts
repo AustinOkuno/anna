@@ -55,25 +55,21 @@ export async function pageLabels(doc: Doc): Promise<string[] | null> {
   return doc.getPageLabels().catch(() => null);
 }
 
-/** Render a page into a canvas at a CSS scale, honoring device pixel ratio. */
-export async function renderPage(page: PDFPageProxy, canvas: HTMLCanvasElement, scale: number): Promise<void> {
-  const dpr = window.devicePixelRatio || 1;
-  const vp = page.getViewport({ scale: scale * dpr });
+/** Render a page to a new canvas. `pixelRatio` > 1 renders sharper for HiDPI screens at the same CSS size. */
+export async function renderCanvas(page: PDFPageProxy, scale: number, pixelRatio = 1): Promise<HTMLCanvasElement> {
+  const vp = page.getViewport({ scale: scale * pixelRatio });
+  const canvas = document.createElement('canvas');
   canvas.width = Math.floor(vp.width);
   canvas.height = Math.floor(vp.height);
-  canvas.style.width = `${Math.floor(vp.width / dpr)}px`;
-  canvas.style.height = `${Math.floor(vp.height / dpr)}px`;
+  canvas.style.width = `${Math.floor(vp.width / pixelRatio)}px`;
+  canvas.style.height = `${Math.floor(vp.height / pixelRatio)}px`;
   await page.render({ canvas, viewport: vp }).promise;
+  return canvas;
 }
 
 /** Small JPEG of page 1 for the library shelf. */
 export async function coverDataUrl(doc: Doc, width = 180): Promise<string> {
   const page = await doc.getPage(1);
-  const scale = width / page.getViewport({ scale: 1 }).width;
-  const vp = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.floor(vp.width);
-  canvas.height = Math.floor(vp.height);
-  await page.render({ canvas, viewport: vp }).promise;
+  const canvas = await renderCanvas(page, width / page.getViewport({ scale: 1 }).width);
   return canvas.toDataURL('image/jpeg', 0.72);
 }

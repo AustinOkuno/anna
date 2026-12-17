@@ -13,7 +13,7 @@ describe('progress', () => {
   it('estimates minutes left', () => {
     expect(minutesLeft(500, 250)).toBe(2);
     expect(minutesLeft(501, 250)).toBe(3);
-    expect(minutesLeft(0)).toBe(0);
+    expect(minutesLeft(0, 250)).toBe(0);
   });
   it('formats durations', () => {
     expect(formatDuration(0)).toBe('done');

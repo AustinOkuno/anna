@@ -2,7 +2,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { contentBox, unionBox, type Box } from '../core/crop';
 import type { Fit } from '../core/settings';
-import { renderPage, type Doc } from './pdf';
+import { renderCanvas, type Doc } from './pdf';
 
 export interface PageViewOptions { fit: Fit; zoom: number; spread: boolean; crop: boolean }
 
@@ -82,11 +82,7 @@ export class PageView {
     const sample = [...new Set([0.25, 0.4, 0.5, 0.6, 0.75].map((f) => Math.min(n - 1, Math.floor(n * f))))];
     const boxes: Box[] = [];
     for (const i of sample) {
-      const page = await this.getPage(i);
-      const vp = page.getViewport({ scale: 0.5 });
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-      await page.render({ canvas: c, viewport: vp }).promise;
+      const c = await renderCanvas(await this.getPage(i), 0.5);
       const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       const b = contentBox(data, c.width, c.height);
       boxes.push({ x: b.x / c.width, y: b.y / c.height, w: b.w / c.width, h: b.h / c.height });
@@ -141,9 +137,7 @@ export class PageView {
     if (this.rendered.get(i) === this.scale) return;
     const scale = this.scale;
     this.rendered.set(i, scale);
-    const page = await this.getPage(i);
-    const canvas = document.createElement('canvas');
-    await renderPage(page, canvas, scale);
+    const canvas = await renderCanvas(await this.getPage(i), scale, window.devicePixelRatio || 1);
     if (this.scale !== scale) return; // layout changed while rendering
     canvas.style.left = `${-this.cropFrac.x * this.base.w * scale}px`;
     canvas.style.top = `${-this.cropFrac.y * this.base.h * scale}px`;

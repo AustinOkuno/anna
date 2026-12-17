@@ -24,7 +24,6 @@ interface Session {
   labels: string[] | null;
   pageView: PageView;
   bookView?: BookView;
-  texts: PageText[];
   words: number[];        // words per page, filled during extraction
   pageStrings: string[];  // plain text per page, for search
   blocks?: Block[];
@@ -225,7 +224,7 @@ async function openPath(path: string) {
   $('title').textContent = book.title;
   document.title = `${book.title} — anna`;
   const pageView = new PageView($('page-view'), doc, (p) => { if (settings.view === 'page') onReadingPage(p); });
-  s = { doc, book, toc, labels, pageView, texts: [], words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
+  s = { doc, book, toc, labels, pageView, words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
   settings = { ...settings, view: book.view };
   renderToc();
   renderNotes();
@@ -251,10 +250,11 @@ function closeBook() {
 
 /** Extract text from every page in the background: feeds Book view, search and time-left. */
 async function extractAll(sess: Session) {
+  const texts: PageText[] = []; // positioned text is only needed until reflow is done
   for (let i = 0; i < sess.doc.numPages; i++) {
     if (s !== sess) return;
-    try { sess.texts[i] = await pageText(sess.doc, i); } catch { sess.texts[i] = { pageIndex: i, width: 1, height: 1, items: [] }; }
-    const str = sess.texts[i].items.map((t) => t.str).join(' ');
+    try { texts[i] = await pageText(sess.doc, i); } catch { texts[i] = { pageIndex: i, width: 1, height: 1, items: [] }; }
+    const str = texts[i].items.map((t) => t.str).join(' ');
     sess.pageStrings[i] = str;
     sess.words[i] = countWords(str);
     sess.extracted = i + 1;
@@ -263,7 +263,7 @@ async function extractAll(sess: Session) {
       await new Promise((r) => setTimeout(r)); // stay responsive on long books
     }
   }
-  sess.blocks = reflow(sess.texts);
+  sess.blocks = reflow(texts);
   if (s === sess && settings.view === 'book' && !sess.bookView) showBookView(sess.book.block);
   if (s === sess) {
     const q = $<HTMLInputElement>('search-input').value;
@@ -329,7 +329,10 @@ async function applyPageOptions() {
 
 function zoom(dir: 1 | -1) {
   if (!s) return;
-  if (settings.view === 'book') return setSettings({ fontSize: settings.fontSize + dir * 2 }), s.bookView?.setOptions(settings);
+  if (settings.view === 'book') {
+    setSettings({ fontSize: settings.fontSize + dir * 2 });
+    return s.bookView?.setOptions(settings);
+  }
   const z = Math.round(s.pageView.scaleValue * (dir > 0 ? 1.15 : 1 / 1.15) * 100) / 100;
   setSettings({ fit: 'custom', zoom: z });
   void applyPageOptions();
