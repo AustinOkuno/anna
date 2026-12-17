@@ -13,11 +13,12 @@ turns the text into a real e-book page when you don't.
 - **Page view**: continuous scroll, fit width / fit page / zoom, two-page book spread, automatic margin cropping.
 - **Themes**: light, sepia, dark, black (pages are smart-inverted in dark themes).
 - **Never lose your place**: every book reopens where you left it, in the view you left it.
-- **Library** with covers and progress.
+- **Library** with covers, progress and a one-click "Continue reading".
 - **Contents** sidebar from the PDF outline, **full-text search** (accent-insensitive), **go to page** by printed page label.
 - **Progress**: page or screen, percent, and time left in the chapter, learned from your reading speed.
 - **Highlights with notes and bookmarks**, exported to Markdown.
-- **Reading ruler** to keep your eye on the line.
+- **Reading ruler** to keep your eye on the line, and **read aloud** with your system's voices.
+- **Links and back/forward**: links inside the PDF work, and `Alt+←` takes you back after any jump.
 - **Keyboard first**: press `?` for every shortcut.
 
 Private by design: no accounts, no network, one local data file.
@@ -57,6 +58,8 @@ npm start                 # or: npm start -- /path/to/book.pdf
 | `d` / `c` | two-page spread / crop margins |
 | `n` | cycle theme |
 | `r` | reading ruler |
+| `a` | read aloud |
+| `Alt+←` / `Alt+→` | back / forward after a jump |
 | `?` | all shortcuts |
 
 ## Development

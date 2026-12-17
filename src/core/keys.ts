@@ -3,7 +3,7 @@ export type Action =
   | 'next' | 'prev' | 'nextScreen' | 'prevScreen' | 'first' | 'last'
   | 'back' | 'forward' | 'toggleView' | 'toggleSidebar' | 'search' | 'goto' | 'bookmark'
   | 'zoomIn' | 'zoomOut' | 'fitWidth' | 'fitPage' | 'spread' | 'crop'
-  | 'cycleTheme' | 'ruler' | 'rulerDown' | 'rulerUp' | 'library' | 'open' | 'help' | 'escape' | 'fullscreen';
+  | 'cycleTheme' | 'readAloud' | 'ruler' | 'rulerDown' | 'rulerUp' | 'library' | 'open' | 'help' | 'escape' | 'fullscreen';
 
 export const KEYMAP: { keys: string[]; action: Action; label: string }[] = [
   { keys: ['ArrowRight', 'j', 'l'], action: 'next', label: 'Next page' },
@@ -26,6 +26,7 @@ export const KEYMAP: { keys: string[]; action: Action; label: string }[] = [
   { keys: ['d'], action: 'spread', label: 'Two-page spread' },
   { keys: ['c'], action: 'crop', label: 'Crop margins' },
   { keys: ['n'], action: 'cycleTheme', label: 'Cycle theme' },
+  { keys: ['a'], action: 'readAloud', label: 'Read aloud from here (Book view)' },
   { keys: ['r'], action: 'ruler', label: 'Reading ruler (Book view)' },
   { keys: ['ArrowDown'], action: 'rulerDown', label: 'Ruler down a line (Book view)' },
   { keys: ['ArrowUp'], action: 'rulerUp', label: 'Ruler up a line (Book view)' },

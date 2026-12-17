@@ -64,6 +64,8 @@ main > section { flex: 1; min-width: 0; }
 .card .remove { position: absolute; top: 4px; right: 4px; opacity: 0; background: var(--paper); }
 .card:hover .remove { opacity: .9; }
 .card.missing { opacity: .5; }
+.continue { display: flex; gap: 10px; align-items: baseline; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); background: var(--paper); width: 100%; text-align: left; font-size: 15px; }
+.continue strong { flex: 1; }
 .dropzone { border: 2px dashed var(--border); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); margin-top: 16px; }
 body.dragging .dropzone, body.dragging main { outline: 3px dashed var(--accent); outline-offset: -8px; }
 
@@ -86,6 +88,7 @@ body.dragging .dropzone, body.dragging main { outline: 3px dashed var(--accent);
 .book-flow h2.chapter { break-before: column; margin-top: 2em; }
 .book-flow h2:first-child { margin-top: 0; }
 .book-flow .empty { text-indent: 0; color: var(--muted); font-family: var(--ui-font); font-size: 16px; }
+.book-flow .speaking { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 4px; }
 .book-flow mark { background: var(--mark); color: inherit; border-radius: 2px; cursor: pointer; }
 .book-flow mark.has-note { text-decoration: underline dotted var(--accent); }
 ::highlight(search) { background: var(--accent); color: var(--paper); }
