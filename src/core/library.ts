@@ -1,5 +1,8 @@
 /** The library: every book anna has opened, with position and annotations. */
-import type { ViewMode } from './settings';
+import type { Settings, ViewMode } from './settings';
+
+/** Page-view layout remembered per book (a scanned book may need cropping, a novel not). */
+export type Layout = Pick<Settings, 'fit' | 'zoom' | 'spread' | 'crop'>;
 
 export interface Highlight { id: string; block: number; start: number; end: number; text: string; note: string; page: number; created: number }
 export interface Bookmark { id: string; page: number; label: string; created: number }
@@ -14,6 +17,7 @@ export interface Book {
   view: ViewMode;
   lastOpened: number;
   cover?: string;    // small JPEG data URL of page 1
+  layout?: Layout;
   bookmarks: Bookmark[];
   highlights: Highlight[];
 }

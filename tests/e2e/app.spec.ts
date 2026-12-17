@@ -1,16 +1,17 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const FIXTURE = resolve(__dirname, '../fixtures/sample-book.pdf');
 const dataDir = mkdtempSync(join(tmpdir(), 'anna-e2e-'));
+const pageErrors: string[] = [];
 
 async function launch(file?: string): Promise<{ app: ElectronApplication; page: Page }> {
   const args = [resolve(__dirname, '../../dist/main.js'), '--no-sandbox', ...(file ? [file] : [])];
   const app = await electron.launch({ args, env: { ...process.env, ANNA_DATA_DIR: dataDir } });
   const page = await app.firstWindow();
-  page.on('pageerror', (e) => console.error('pageerror:', e));
+  page.on('pageerror', (e) => { pageErrors.push(String(e)); console.error('pageerror:', e); });
   return { app, page };
 }
 
@@ -162,6 +163,42 @@ test.describe.serial('anna', () => {
     await page.locator('.continue').click();
     await expect(page.locator('.book-flow mark')).toHaveText('Inside the tower');
     await expect(page.locator('#status-left')).toHaveText('Chapter Two: The Storm');
+  });
+
+  test('F23: page layout (crop, spread) is remembered per book', async () => {
+    const ratio = () => page.locator('.page-slot[data-page="1"]').evaluate((e) => e.getBoundingClientRect().height / e.getBoundingClientRect().width);
+    const openFile = (p: string) => app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.send('open-file', f), p);
+    await page.keyboard.press('b'); // Page view
+    await page.keyboard.press('f');
+    const plain = await ratio();
+    await page.keyboard.press('c'); // crop this book
+    await expect.poll(ratio).not.toBeCloseTo(plain, 2);
+    const other = join(dataDir, 'second-book.pdf');
+    copyFileSync(FIXTURE, other);
+    await openFile(other);
+    await expect(page.locator('#status-right')).toContainText('Page 1 of 9'); // the copy starts at page 1
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'true'); // new books start from the last layout
+    await page.keyboard.press('c'); // uncrop the second book
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'false');
+    // Regression: the first book's view must not report positions for the second one.
+    await page.locator('#page-view').hover();
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(300);
+    await expect(page.locator('#status-right')).toContainText(/Page [12] of 9/);
+    await openFile(FIXTURE);
+    await expect(page.locator('#status-right')).not.toContainText('Page 1 of 9');
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('removing the open book from the library closes it cleanly', async () => {
+    await page.keyboard.press('Control+l');
+    const card = page.locator('.card', { hasText: "The Keeper's Notebook" }).first();
+    const count = await page.locator('.card').count();
+    await card.hover();
+    await card.locator('.remove').click();
+    await expect(page.locator('.card')).toHaveCount(count - 1);
+    await expect(page.locator('#btn-library')).toHaveText('Library');
+    expect(pageErrors).toEqual([]);
     await app.close();
   });
 });

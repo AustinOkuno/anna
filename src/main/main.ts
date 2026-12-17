@@ -9,6 +9,7 @@ const isPdf = (p: string) => /\.pdf$/i.test(p) && existsSync(p);
 
 let win: BrowserWindow | undefined;
 let pendingFile: string | undefined = fileFromArgv(process.argv);
+let rendererReady = false; // set once the renderer has asked for the pending file
 
 function fileFromArgv(argv: string[]): string | undefined {
   const f = argv.slice(1).find((a) => !a.startsWith('-') && /\.pdf$/i.test(a));
@@ -16,7 +17,7 @@ function fileFromArgv(argv: string[]): string | undefined {
 }
 
 function openInWindow(path: string) {
-  if (!win) return void (pendingFile = path);
+  if (!win || !rendererReady) return void (pendingFile = path);
   if (win.isMinimized()) win.restore();
   win.focus();
   win.webContents.send('open-file', path);
@@ -54,7 +55,7 @@ function createWindow() {
     mkdirSync(dataDir(), { recursive: true });
     writeFileSync(boundsPath(), JSON.stringify(win.getNormalBounds()));
   });
-  win.on('closed', () => (win = undefined));
+  win.on('closed', () => { win = undefined; rendererReady = false; });
   void win.loadFile(join(__dirname, 'index.html'));
 }
 
@@ -75,20 +76,29 @@ function buildMenu() {
 }
 
 ipcMain.handle('store:load', () => {
-  try { return JSON.parse(readFileSync(storePath(), 'utf8')); } catch { return {}; }
+  if (!existsSync(storePath())) return {};
+  try {
+    return JSON.parse(readFileSync(storePath(), 'utf8'));
+  } catch {
+    // Keep the unreadable file instead of letting the next save overwrite the library.
+    renameSync(storePath(), `${storePath()}.unreadable-${Date.now()}`);
+    return {};
+  }
 });
-ipcMain.handle('store:save', (_e, data: unknown) => {
+function saveStore(data: unknown) {
   mkdirSync(dataDir(), { recursive: true });
   const tmp = storePath() + '.tmp';
   writeFileSync(tmp, JSON.stringify(data));
   renameSync(tmp, storePath()); // atomic: never leave a half-written library
-});
+}
+ipcMain.handle('store:save', (_e, data: unknown) => saveStore(data));
+ipcMain.on('store:save-sync', (e, data: unknown) => { saveStore(data); e.returnValue = true; });
 ipcMain.handle('file:read', async (_e, path: string) => {
   if (typeof path !== 'string' || !isPdf(path)) throw new Error('Not a readable PDF: ' + path);
   return new Uint8Array(await readFile(path));
 });
 ipcMain.handle('file:exists', (_e, path: string) => typeof path === 'string' && isPdf(path));
-ipcMain.handle('file:pending', () => { const f = pendingFile; pendingFile = undefined; return f; });
+ipcMain.handle('file:pending', () => { rendererReady = true; const f = pendingFile; pendingFile = undefined; return f; });
 ipcMain.handle('dialog:open', async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'PDF books', extensions: ['pdf'] }] });
   return r.canceled ? undefined : r.filePaths[0];
