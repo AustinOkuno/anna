@@ -4,23 +4,76 @@
  */
 export interface TextItem { str: string; x: number; y: number; w: number; h: number }
 export interface PageText { pageIndex: number; width: number; height: number; items: TextItem[] }
-export interface Line { text: string; x: number; y: number; size: number; right: number; page: number }
+export interface Line { text: string; x: number; y: number; size: number; right: number; page: number; col: number }
 export interface Block { type: 'heading' | 'paragraph'; text: string; page: number }
 
 const TERMINAL = /[.!?:;…"”’)\]]$/;
 const PAGE_NUMBER = /^(page\s+)?([0-9]+|[ivxlcdm]+)$/i;
 
-/** Group text items that share a baseline into lines, top to bottom. */
-export function groupLines(p: PageText): Line[] {
-  const items = p.items.filter((i) => i.str.trim() !== '').sort((a, b) => b.y - a.y || a.x - b.x);
+/**
+ * Find a vertical gutter in the middle band of the page that body text never crosses.
+ * Returns its x, or undefined for single-column pages.
+ */
+function findGutter(items: TextItem[], width: number): number | undefined {
+  const lo = Math.floor(width * 0.3), hi = Math.ceil(width * 0.7);
+  const cover = new Array<number>(hi - lo).fill(0);
+  for (const it of items) for (let x = Math.max(lo, Math.floor(it.x)); x < Math.min(hi, Math.ceil(it.x + it.w)); x++) cover[x - lo]++;
+  const allowed = Math.max(2, items.length * 0.15); // titles and figures may cross
+  let best: [number, number] | undefined, start = -1;
+  for (let i = 0; i <= cover.length; i++) {
+    if (i < cover.length && cover[i] <= allowed) { if (start < 0) start = i; continue; }
+    if (start >= 0 && (!best || i - start > best[1] - best[0])) best = [start, i];
+    start = -1;
+  }
+  if (!best || best[1] - best[0] < 8) return undefined;
+  const g = lo + (best[0] + best[1]) / 2;
+  // Real columns have substantial text on both sides.
+  const left = items.filter((i) => i.x + i.w <= g).length, right = items.filter((i) => i.x >= g).length;
+  return left >= 3 && right >= 3 && Math.min(left, right) >= 0.2 * items.length ? g : undefined;
+}
+
+/** Cluster items that share a baseline into rows, top to bottom; items in a row sorted by x. */
+function clusterRows(items: TextItem[]): TextItem[][] {
   const rows: TextItem[][] = [];
-  for (const it of items) {
+  for (const it of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const row = rows.find((r) => Math.abs(r[0].y - it.y) < Math.max(r[0].h, it.h) * 0.5);
     if (row) row.push(it);
     else rows.push([it]);
   }
+  for (const r of rows) r.sort((a, b) => a.x - b.x);
+  return rows;
+}
+
+/** A row spans the gutter if an item crosses it, or two items meet across it with only a word gap. */
+function spansGutter(row: TextItem[], g: number): boolean {
+  return row.some((it, i) => {
+    if (it.x < g && it.x + it.w > g) return true;
+    const next = row[i + 1];
+    return !!next && it.x + it.w <= g && next.x >= g && next.x - (it.x + it.w) < Math.max(it.h, next.h);
+  });
+}
+
+/** Split a page's items into reading-order groups: [spanning-above, left, right, spanning-below]. */
+export function splitColumns(items: TextItem[], width: number): TextItem[][] {
+  const live = items.filter((i) => i.str.trim() !== '');
+  const g = findGutter(live, width);
+  if (g === undefined) return [live];
+  const rows = clusterRows(live);
+  const span = rows.filter((r) => spansGutter(r, g)).flat();
+  const cols = rows.filter((r) => !spansGutter(r, g)).flat();
+  const left = cols.filter((i) => i.x < g), right = cols.filter((i) => i.x >= g);
+  const colTop = Math.max(...cols.map((i) => i.y));
+  return [span.filter((i) => i.y > colTop), left, right, span.filter((i) => i.y <= colTop)].filter((x) => x.length);
+}
+
+/** Group text items that share a baseline into lines, top to bottom, column by column. */
+export function groupLines(p: PageText): Line[] {
+  return splitColumns(p.items, p.width).flatMap((group, col) => rowsToLines(group, p.pageIndex, col));
+}
+
+function rowsToLines(group: TextItem[], page: number, col: number): Line[] {
+  const rows = clusterRows(group);
   return rows.map((row) => {
-    row.sort((a, b) => a.x - b.x);
     let text = '';
     let prevEnd = -Infinity;
     for (const it of row) {
@@ -36,7 +89,8 @@ export function groupLines(p: PageText): Line[] {
       y: row[0].y,
       size: Math.max(...row.map((i) => i.h)),
       right: last.x + last.w,
-      page: p.pageIndex,
+      page,
+      col,
     };
   });
 }
@@ -86,6 +140,39 @@ function median(xs: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
+/**
+ * Left and right text edges per page column. Measured per page so mirrored book margins
+ * (odd/even pages) don't look like indentation; sparse pages borrow from same-parity pages.
+ */
+function textEdges(lines: Line[]) {
+  const groups = new Map<string, Line[]>();
+  for (const l of lines) {
+    const k = `${l.page}:${l.col}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(l);
+  }
+  const edges = new Map<string, { left: number; right: number }>();
+  const byParity = new Map<string, { left: number[]; right: number[] }>();
+  for (const [k, ls] of groups) {
+    if (ls.length < 4) continue;
+    const e = { left: Math.min(...ls.map((l) => l.x)), right: Math.max(...ls.map((l) => l.right)) };
+    edges.set(k, e);
+    const pk = `${ls[0].page % 2}:${ls[0].col}`;
+    if (!byParity.has(pk)) byParity.set(pk, { left: [], right: [] });
+    byParity.get(pk)!.left.push(e.left);
+    byParity.get(pk)!.right.push(e.right);
+  }
+  const lookup = (l: Line) => {
+    const own = edges.get(`${l.page}:${l.col}`);
+    if (own) return own;
+    const par = byParity.get(`${l.page % 2}:${l.col}`);
+    if (par) return { left: median(par.left), right: median(par.right) };
+    const ls = groups.get(`${l.page}:${l.col}`) ?? [l];
+    return { left: Math.min(...ls.map((x) => x.x)), right: Math.max(...ls.map((x) => x.right)) };
+  };
+  return { left: (l: Line) => lookup(l).left, right: (l: Line) => lookup(l).right };
+}
+
 export function reflow(pages: PageText[]): Block[] {
   const heights: number[] = [];
   for (const p of pages) heights[p.pageIndex] = p.height;
@@ -96,8 +183,7 @@ export function reflow(pages: PageText[]): Block[] {
 
   const body = bodySize(lines);
   const bodyLines = lines.filter((l) => Math.abs(l.size - body) < 0.5);
-  const left = median(bodyLines.map((l) => l.x));
-  const right = Math.max(...bodyLines.map((l) => l.right));
+  const { left, right } = textEdges(bodyLines);
   const gaps: number[] = [];
   for (let i = 1; i < bodyLines.length; i++) {
     const a = bodyLines[i - 1], b = bodyLines[i];
@@ -124,12 +210,12 @@ export function reflow(pages: PageText[]): Block[] {
       continue;
     }
     if (prev && cur.length) {
-      const indented = l.x > left + body * 0.8;
-      const samePage = prev.page === l.page;
-      const bigGap = samePage && prev.y - l.y > lineGap * 1.5;
-      const prevShort = prev.right < right - body * 3 && TERMINAL.test(prev.text);
-      const pageBreakEnd = !samePage && TERMINAL.test(prev.text) && indented;
-      if (indented || bigGap || prevShort || pageBreakEnd) flush();
+      const indented = l.x > left(l) + body * 0.8;
+      const sameFlow = prev.page === l.page && prev.col === l.col; // else a page or column break
+      const bigGap = sameFlow && prev.y - l.y > lineGap * 1.5;
+      const prevShort = sameFlow && prev.right < right(prev) - body * 3 && TERMINAL.test(prev.text);
+      const breakEnd = !sameFlow && TERMINAL.test(prev.text) && indented;
+      if ((sameFlow && indented) || bigGap || prevShort || breakEnd) flush();
     }
     cur.push(l);
     prev = l;

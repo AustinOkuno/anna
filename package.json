@@ -14,7 +14,8 @@
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "shots": "npm run build && playwright test -c tests/visual",
     "fixture": "python3 scripts/make_fixture.py",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "reflow": "esbuild scripts/reflow-cli.ts --bundle --platform=node --format=esm --outfile=dist/reflow-cli.mjs --external:pdfjs-dist --log-level=warning && node dist/reflow-cli.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
