@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -162,6 +162,26 @@ test.describe.serial('anna', () => {
     await page.locator('.continue').click();
     await expect(page.locator('.book-flow mark')).toHaveText('Inside the tower');
     await expect(page.locator('#status-left')).toHaveText('Chapter Two: The Storm');
+  });
+
+  test('F23: page layout (crop, spread) is remembered per book', async () => {
+    const ratio = () => page.locator('.page-slot[data-page="1"]').evaluate((e) => e.getBoundingClientRect().height / e.getBoundingClientRect().width);
+    const openFile = (p: string) => app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.send('open-file', f), p);
+    await page.keyboard.press('b'); // Page view
+    await page.keyboard.press('f');
+    const plain = await ratio();
+    await page.keyboard.press('c'); // crop this book
+    await expect.poll(ratio).not.toBeCloseTo(plain, 2);
+    const other = join(dataDir, 'second-book.pdf');
+    copyFileSync(FIXTURE, other);
+    await openFile(other);
+    await expect(page.locator('#status-right')).toContainText('Page 1 of 9'); // the copy starts at page 1
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'true'); // new books start from the last layout
+    await page.keyboard.press('c'); // uncrop the second book
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'false');
+    await openFile(FIXTURE);
+    await expect(page.locator('#status-right')).not.toContainText('Page 1 of 9');
+    await expect(page.locator('#btn-crop')).toHaveAttribute('aria-pressed', 'true');
     await app.close();
   });
 });

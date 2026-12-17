@@ -235,7 +235,7 @@ async function openPath(path: string) {
   backStack = [];
   forwardStack = [];
   s = { doc, book, toc, labels, pageView, words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
-  settings = { ...settings, view: book.view };
+  settings = sanitizeSettings({ ...settings, ...book.layout, view: book.view });
   renderToc();
   renderNotes();
   applyChrome();
@@ -364,6 +364,7 @@ function goToPage(page: number) {
 
 async function applyPageOptions() {
   if (!s) return;
+  setBook({ layout: { fit: settings.fit, zoom: settings.zoom, spread: settings.spread, crop: settings.crop } });
   await s.pageView.setOptions(settings);
   applyChrome();
 }
