@@ -40,6 +40,8 @@ test.describe.serial('anna', () => {
 
   test('F4/F5/F6: zoom, spread and crop change the layout', async () => {
     const width = () => page.locator('.page-slot[data-page="6"]').evaluate((e) => e.getBoundingClientRect().width);
+    await expect.poll(width).toBeGreaterThan(0); // a relayout may be in flight after the sidebar opened
+    await page.waitForTimeout(300);
     const before = await width();
     await page.keyboard.press('-');
     await expect.poll(width).toBeLessThan(before);
