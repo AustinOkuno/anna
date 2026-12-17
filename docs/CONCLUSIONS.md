@@ -1,0 +1,14 @@
+# Conclusion log
+
+Numbered decisions. Every 10th is a cleanup pass.
+
+| # | Conclusion | Why / evidence |
+|---|---|---|
+| 1 | Ship two views: faithful **Page view** and reflowed **Book view** | Scans and figures can't reflow; prose reads better reflowed (KOReader, Liquid Mode). See RESEARCH.md |
+| 2 | Electron + TypeScript + pdf.js, esbuild, Vitest, Playwright; no UI framework | Same engine on every OS, testable headless; UI is small |
+| 3 | Generate a fixture book with reportlab that has running headers, page numbers, hyphenation, outline, wide margins | Reflow must be tested against the real pain points |
+| 4 | Reflow heuristics: repeated-margin furniture removal, char-weighted body size, indent/gap/terminal paragraph breaks | 9 unit tests; e2e checks no header text in Book view |
+| 5 | Book view paginates with CSS columns and tracks an anchor block, not a scroll offset | Position survives font/size/window changes |
+| 6 | BookView takes `startBlock`; never report position during construction | e2e F7 failed: view reset reading page to 0 |
+| 7 | In spreads the current page is the left page | Matches printed books; tests re-anchor |
+| 8 | Replace unicode toolbar glyphs with inline SVG icons | Screenshot showed ◐ and ⌕ rendering as dots |
