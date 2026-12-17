@@ -28,7 +28,9 @@ export class BookView {
   private wheelLock = 0;
   private pending: NewHighlight[] = [];
   private raf = 0;
-  private anchor = 0; // block the reader is on; survives relayouts and hidden states
+  private anchor = 0;
+  private abort = new AbortController();
+  private resize: ResizeObserver; // block the reader is on; survives relayouts and hidden states
 
   constructor(private root: HTMLElement, private blocks: Block[], private highlights: Highlight[], private opts: BookViewOptions, private cb: BookViewCallbacks, startBlock = 0) {
     this.anchor = startBlock;
@@ -44,8 +46,9 @@ export class BookView {
       this.flow.innerHTML = '<p class="empty">This PDF has no selectable text (it is probably scanned), so it can’t be reflowed. Page view still works.</p>';
     } else this.render();
     this.applyOptions();
-    new ResizeObserver(() => this.relayout()).observe(root);
-    root.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    this.resize = new ResizeObserver(() => this.relayout());
+    this.resize.observe(root);
+    root.addEventListener('wheel', (e) => this.onWheel(e), { passive: false, signal: this.abort.signal });
     this.flow.addEventListener('mouseup', () => setTimeout(() => this.onSelect()));
     this.flow.addEventListener('click', (e) => {
       const m = (e.target as HTMLElement).closest('mark[data-h]') as HTMLElement | null;
@@ -62,10 +65,23 @@ export class BookView {
 
   get block(): number { return this.anchor; }
 
+  /** First block that starts on this screen; if none does (one long paragraph), the one running through it. */
   private firstVisible(): number {
-    const start = this.screen * this.step - 1;
-    for (let i = 0; i < this.els.length; i++) if (this.els[i].offsetLeft >= start) return i;
-    return Math.max(0, this.els.length - 1);
+    const start = this.screen * this.step - 1, end = start + this.step;
+    let carried = 0;
+    for (let i = 0; i < this.els.length; i++) {
+      const x = this.els[i].offsetLeft;
+      if (x >= start) return x < end ? i : carried;
+      carried = i;
+    }
+    return carried;
+  }
+
+  destroy() {
+    this.abort.abort();
+    this.resize.disconnect();
+    cancelAnimationFrame(this.raf);
+    this.root.replaceChildren();
   }
 
   /** Coalesce rapid changes (slider drags) into one relayout per frame. */
@@ -196,9 +212,10 @@ export class BookView {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return void (this.hlButton.hidden = true);
     const range = sel.getRangeAt(0);
-    const startEl = (range.startContainer.parentElement)?.closest('[data-b]') as HTMLElement | null;
-    const endEl = (range.endContainer.parentElement)?.closest('[data-b]') as HTMLElement | null;
-    if (!startEl || !endEl) return;
+    const blockOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest('[data-b]') as HTMLElement | null;
+    const startEl = blockOf(range.startContainer), endEl = blockOf(range.endContainer);
+    this.pending = [];
+    if (!startEl || !endEl) return void (this.hlButton.hidden = true);
     const a = Number(startEl.dataset.b), z = Number(endEl.dataset.b);
     const offset = (el: HTMLElement, node: Node, off: number) => {
       const r = document.createRange();
@@ -206,14 +223,13 @@ export class BookView {
       r.setEnd(node, off);
       return r.toString().length;
     };
-    this.pending = [];
     for (let i = a; i <= z; i++) {
       const text = this.blocks[i].text;
       const start = i === a ? offset(startEl, range.startContainer, range.startOffset) : 0;
       const end = i === z ? offset(endEl, range.endContainer, range.endOffset) : text.length;
       if (end > start && text.slice(start, end).trim()) this.pending.push({ block: i, start, end, text: text.slice(start, end) });
     }
-    if (!this.pending.length) return;
+    if (!this.pending.length) return void (this.hlButton.hidden = true);
     const rect = range.getBoundingClientRect();
     const host = this.root.getBoundingClientRect();
     Object.assign(this.hlButton.style, { left: `${rect.left - host.left + rect.width / 2}px`, top: `${rect.top - host.top - 40}px` });

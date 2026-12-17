@@ -48,7 +48,7 @@ function persist() {
 }
 
 function setBook(patch: Partial<Book>) {
-  if (!s) return;
+  if (!s || !library[s.book.id]) return; // removed from the library while open
   library = updateBook(library, s.book.id, patch);
   s.book = library[s.book.id];
   persist();
@@ -189,9 +189,11 @@ function renderLibrary() {
     const remove = el('button', { className: 'remove', textContent: '×', title: 'Remove from library (the file is kept)' });
     remove.onclick = (e) => {
       e.stopPropagation();
+      if (s?.book.id === b.id) closeBook();
       library = removeBook(library, b.id);
       persist();
       renderLibrary();
+      applyChrome();
     };
     const bar = el('div', { className: 'bar' }, el('i'));
     (bar.firstChild as HTMLElement).style.width = `${pct}%`;
@@ -222,12 +224,12 @@ async function openPath(path: string) {
     toast(`Couldn’t open this PDF. ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
     return;
   }
-  if (seq !== openSeq) return;
+  const [title, toc, labels] = await Promise.all([docTitle(doc), outline(doc), pageLabels(doc)]);
+  if (seq !== openSeq) return void doc.loadingTask.destroy(); // a newer open won
   closeBook();
-  const opened = openBook(library, path, { title: await docTitle(doc), pageCount: doc.numPages });
+  const opened = openBook(library, path, { title, pageCount: doc.numPages });
   library = opened.lib;
   const book = opened.book;
-  const [toc, labels] = await Promise.all([outline(doc), pageLabels(doc)]);
   $('library-view').hidden = true;
   $('title').textContent = book.title;
   document.title = `${book.title} — anna`;
@@ -235,14 +237,17 @@ async function openPath(path: string) {
   backStack = [];
   forwardStack = [];
   s = { doc, book, toc, labels, pageView, words: [], pageStrings: [], extracted: 0, page: book.page, enteredPage: performance.now() };
+  // A book keeps its own page layout; a new one starts from the last layout used.
   settings = sanitizeSettings({ ...settings, ...book.layout, view: book.view });
+  if (!book.layout) setBook({ layout: { fit: settings.fit, zoom: settings.zoom, spread: settings.spread, crop: settings.crop } });
   renderToc();
   renderNotes();
   applyChrome();
   $('page-view').hidden = settings.view !== 'page';
   $('book-view').hidden = settings.view !== 'book';
-  await pageView.init(settings, book.page);
-  if (settings.view === 'book') showBookView(book.block);
+  await pageView.init(settings, s.book.page);
+  if (s?.doc !== doc) return; // closed or replaced while the first page rendered
+  if (settings.view === 'book') showBookView(s.book.block);
   applyChrome();
   persist();
   if (!book.cover) coverDataUrl(doc).then((cover) => { if (s?.book.id === book.id) setBook({ cover }); }).catch(() => {});
@@ -253,6 +258,7 @@ function closeBook() {
   if (!s) return;
   s.aloud?.stop();
   s.pageView.destroy();
+  s.bookView?.destroy();
   void s.doc.loadingTask.destroy();
   $('book-view').replaceChildren();
   s = undefined;
@@ -697,7 +703,7 @@ function wire() {
     if (f) void openPath(window.anna.pathForFile(f));
     else toast('Drop a PDF file');
   });
-  window.addEventListener('beforeunload', () => void window.anna.saveStore({ settings, library }));
+  window.addEventListener('beforeunload', () => window.anna.saveStoreSync({ settings, library }));
   window.anna.onOpenFile((p) => void openPath(p));
   window.anna.onMenu((m) => (m === 'export' ? void exportNotes() : act(m as Action)));
 }

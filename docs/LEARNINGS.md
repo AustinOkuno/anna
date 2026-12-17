@@ -15,3 +15,6 @@
 - **Real PDFs split lines into fragments** at arbitrary points (font changes, kerning). A gutter test must treat two fragments that meet across the gutter with only a word gap as one spanning line.
 - **CI is slower than the dev box**: Playwright assertions use a 15 s timeout.
 - **Waiting for an open in e2e**: two copies of the fixture share a title, so wait on something that differs (the page number), not the title.
+- **Views share root elements across books.** Anything a view attaches to a shared root (listeners, observers) must be removed in `destroy()`; use an `AbortController` signal for listeners. Leaked listeners silently wrote the old book's position into the new one.
+- **Async work needs a generation check.** Rendering, cropping, opening a file and speech all finish late; compare a generation number after each await and drop stale results.
+- **A second-opinion review agent pays off.** One read-only reviewer found 10 real bugs the tests didn't cover. Do one before each release.

@@ -19,6 +19,9 @@ input (idea, bug, test failure, screenshot)
   record lines removed.
 - **Before stopping**, ask: "Is there nothing else to iterate on or improve?" If something remains, keep going.
 
+## Review
+Before a release, run one read-only review agent over `src/` asking for ranked correctness bugs with repro and fix. Turn each confirmed bug into a regression test where possible.
+
 ## Branches and PRs
 - Branch per cycle: `claude/<short-topic>`.
 - PR body: what changed, the conclusion numbers it implements, test evidence.
